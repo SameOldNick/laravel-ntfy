@@ -250,6 +250,32 @@ use App\Notifications\MyNotification;
 $user->notify(new MyNotification);
 ```
 
+### Handling delivery errors
+
+Notification channel deliveries use the same error contract as the standalone service:
+
+- A non-2xx response from the ntfy server throws `Ntfy\Exception\EndpointException`.
+- Connection failures (DNS, refused connections, TLS, timeouts) throw `Ntfy\Exception\NtfyException` wrapping the underlying connection exception.
+- An invalid or missing server URL throws `SameOldNick\Ntfy\Exceptions\InvalidServerUrlException` (which extends `NtfyException`).
+- A skipped delivery (channel disabled, notification lacks `toNtfy()`, or invalid `routeNotificationFor()` result) logs a warning and returns `null` without throwing.
+
+```php
+use App\Notifications\MyNotification;
+use Ntfy\Exception\EndpointException;
+use Ntfy\Exception\NtfyException;
+use SameOldNick\Ntfy\Exceptions\InvalidServerUrlException;
+
+try {
+    $user->notify(new MyNotification);
+} catch (InvalidServerUrlException $ex) {
+    // The destination server URL is not a valid http:// or https:// URL.
+} catch (NtfyException|EndpointException $ex) {
+    // Handle connection failures and HTTP error responses.
+}
+```
+
+`NtfyChannel::send()` returns a `SameOldNick\Ntfy\DTOs\MessageResponse` on success (Laravel's notification sender discards this value). Subclasses that override `send()` must use the `?MessageResponse` return type.
+
 ## Sending messages directly with the service
 
 When you don't have a notifiable (for example, a CLI command, scheduled job, or health check), send a message directly through the `Ntfy` facade:

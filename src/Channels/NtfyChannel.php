@@ -3,14 +3,17 @@
 namespace SameOldNick\Ntfy\Channels;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\Client\Response;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
+use Ntfy\Exception\EndpointException;
+use Ntfy\Exception\NtfyException;
 use Ntfy\Message;
 use SameOldNick\Ntfy\Contracts\NtfyNotification;
 use SameOldNick\Ntfy\Contracts\ResolvesNtfyConfiguration;
+use SameOldNick\Ntfy\DTOs\MessageResponse;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
+use SameOldNick\Ntfy\Exceptions\InvalidServerUrlException;
 use SameOldNick\Ntfy\Services\Ntfy;
 
 class NtfyChannel
@@ -26,8 +29,12 @@ class NtfyChannel
 
     /**
      * Send the given notification.
+     *
+     * @throws InvalidServerUrlException
+     * @throws NtfyException
+     * @throws EndpointException
      */
-    public function send(object $notifiable, Notification $notification): ?Response
+    public function send(object $notifiable, Notification $notification): ?MessageResponse
     {
         if (! $this->isEnabled($notifiable)) {
             Log::warning('NtfyChannel: Ntfy is not enabled. Skipping notification.', [
@@ -66,7 +73,7 @@ class NtfyChannel
             return null;
         }
 
-        return $this->ntfy->sendRequest($message, $routeTo);
+        return $this->ntfy->send($message, $routeTo);
     }
 
     /**

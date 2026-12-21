@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Ntfy\Exception\EndpointException;
 use SameOldNick\Ntfy\Services\MessageBuilder;
 use SameOldNick\Ntfy\Tests\Fixtures\TestNotification;
 use SameOldNick\Ntfy\Tests\TestCase;
@@ -292,7 +293,12 @@ class NotificationTest extends TestCase
             message: 'This is a test notification.',
         );
 
-        $user->notifyNow($notification);
+        try {
+            $user->notifyNow($notification);
+            $this->fail('Expected EndpointException was not thrown.');
+        } catch (EndpointException $e) {
+            $this->assertStringContainsString('Internal Server Error', $e->getMessage());
+        }
 
         Http::assertSent(function (Request $request, Response $response) {
             return $response->status() === 500 &&

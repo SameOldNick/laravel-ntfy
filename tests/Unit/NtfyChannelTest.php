@@ -3,18 +3,25 @@
 namespace SameOldNick\Ntfy\Tests\Unit;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use Mockery\MockInterface;
+use Ntfy\Exception\EndpointException;
+use Ntfy\Exception\NtfyException;
 use Ntfy\Message;
 use Ntfy\Server;
 use SameOldNick\Ntfy\Channels\NtfyChannel;
 use SameOldNick\Ntfy\Concerns\NtfyNotifiable;
 use SameOldNick\Ntfy\Contracts\NtfyNotification;
+use SameOldNick\Ntfy\DTOs\FakeMessageResponse;
+use SameOldNick\Ntfy\DTOs\MessageResponse;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
+use SameOldNick\Ntfy\Exceptions\InvalidServerUrlException;
+use SameOldNick\Ntfy\Facades\Ntfy as NtfyFacade;
 use SameOldNick\Ntfy\Models\NtfyConfiguration;
 use SameOldNick\Ntfy\Services\Client;
 use SameOldNick\Ntfy\Services\MessageBuilder;
@@ -129,7 +136,7 @@ class NtfyChannelTest extends TestCase
         $this->ntfyMock
             ->shouldNotReceive('send');
 
-        $this->channel->send($notifiable, $notification);
+        $this->assertNull($this->channel->send($notifiable, $notification));
     }
 
     /**
@@ -187,8 +194,8 @@ class NtfyChannelTest extends TestCase
 
         $actualResponse = $this->channel->send($notifiable, $notification);
 
-        $this->assertInstanceOf(Response::class, $actualResponse);
-        $this->assertEquals('msg-456', $actualResponse->json('id'));
+        $this->assertInstanceOf(MessageResponse::class, $actualResponse);
+        $this->assertEquals('msg-456', $actualResponse->id());
     }
 
     /**
@@ -247,8 +254,8 @@ class NtfyChannelTest extends TestCase
 
         $actualResponse = $this->channel->send($notifiable, $notification);
 
-        $this->assertInstanceOf(Response::class, $actualResponse);
-        $this->assertEquals('msg-456', $actualResponse->json('id'));
+        $this->assertInstanceOf(MessageResponse::class, $actualResponse);
+        $this->assertEquals('msg-456', $actualResponse->id());
     }
 
     /**
@@ -308,8 +315,8 @@ class NtfyChannelTest extends TestCase
 
         $actualResponse = $this->channel->send($notifiable, $notification);
 
-        $this->assertInstanceOf(Response::class, $actualResponse);
-        $this->assertEquals('msg-456', $actualResponse->json('id'));
+        $this->assertInstanceOf(MessageResponse::class, $actualResponse);
+        $this->assertEquals('msg-456', $actualResponse->id());
     }
 
     /**
@@ -783,7 +790,7 @@ class NtfyChannelTest extends TestCase
             ->shouldReceive('send')
             ->never();
 
-        $this->channel->send($notifiable, $notification);
+        $this->assertNull($this->channel->send($notifiable, $notification));
     }
 
     /**
@@ -857,7 +864,7 @@ class NtfyChannelTest extends TestCase
             ->shouldReceive('send')
             ->never();
 
-        $this->channel->send($notifiable, $notification);
+        $this->assertNull($this->channel->send($notifiable, $notification));
     }
 
     /**
@@ -1041,7 +1048,7 @@ class NtfyChannelTest extends TestCase
 
         $this->assertFalse($this->channel->isEnabled($user));
 
-        $this->channel->send($user, $this->simpleNotification());
+        $this->assertNull($this->channel->send($user, $this->simpleNotification()));
     }
 
     /**
@@ -1105,5 +1112,182 @@ class NtfyChannelTest extends TestCase
         config(['ntfy.enabled' => true]);
 
         $this->assertTrue($this->channel->isEnabled(new class {}));
+    }
+
+    /**
+     * Test channel returns a MessageResponse on success.
+     */
+    public function test_channel_returns_message_response_on_success(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response([
+                'id' => 'msg-success',
+                'topic' => 'alerts',
+                'title' => 'Test',
+                'time' => 1700000000,
+            ], 200, ['Content-Type' => 'application/json']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $response = $channel->send($this->routedNotifiable(), $this->simpleNotification());
+
+        $this->assertInstanceOf(MessageResponse::class, $response);
+        $this->assertSame('msg-success', $response->id());
+        $this->assertSame('alerts', $response->topic());
+        $this->assertSame('Test', $response->title());
+    }
+
+    /**
+     * Test channel throws EndpointException on a JSON HTTP error response.
+     */
+    public function test_channel_throws_endpoint_exception_on_json_error_response(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response([
+                'error' => 'invalid access token',
+                'code' => 40101,
+                'http' => 401,
+            ], 401, ['Content-Type' => 'application/json']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->expectException(EndpointException::class);
+        $this->expectExceptionMessage('Request error: invalid access token (error code: 40101, http status: 401)');
+
+        $channel->send($this->routedNotifiable(), $this->simpleNotification());
+    }
+
+    /**
+     * Test channel throws EndpointException on a non-JSON HTTP error response.
+     */
+    public function test_channel_throws_endpoint_exception_on_non_json_error_response(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response('Internal Server Error', 500, ['Content-Type' => 'text/plain']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->expectException(EndpointException::class);
+
+        $channel->send($this->routedNotifiable(), $this->simpleNotification());
+    }
+
+    /**
+     * Test channel throws NtfyException wrapping a ConnectionException on connection failure.
+     */
+    public function test_channel_throws_ntfy_exception_on_connection_failure(): void
+    {
+        Http::fake(function (): never {
+            throw new ConnectionException('Connection failed');
+        });
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        try {
+            $channel->send($this->routedNotifiable(), $this->simpleNotification());
+            $this->fail('Expected NtfyException was not thrown.');
+        } catch (NtfyException $e) {
+            $this->assertInstanceOf(ConnectionException::class, $e->getPrevious());
+            $this->assertStringContainsString('Connection failed', $e->getMessage());
+        }
+    }
+
+    /**
+     * Test channel throws InvalidServerUrlException for an invalid server URL.
+     */
+    public function test_channel_throws_invalid_server_url_exception(): void
+    {
+        Http::fake();
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->expectException(InvalidServerUrlException::class);
+
+        $channel->send($this->routedNotifiable('not-a-valid-url'), $this->simpleNotification());
+    }
+
+    /**
+     * Test channel returns null when routeNotificationFor returns an invalid value.
+     */
+    public function test_channel_returns_null_when_routing_is_invalid(): void
+    {
+        $notifiable = new class
+        {
+            public function routeNotificationFor($channel, $notification)
+            {
+                return 'not-server-info';
+            }
+        };
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->assertNull($channel->send($notifiable, $this->simpleNotification()));
+    }
+
+    /**
+     * Test the Ntfy facade fake intercepts channel deliveries.
+     */
+    public function test_fake_intercepts_channel_delivery(): void
+    {
+        config(['ntfy.enabled' => true]);
+
+        Http::fake();
+
+        $fake = NtfyFacade::fake();
+
+        $channel = new NtfyChannel($this->app->make(Ntfy::class));
+
+        $notification = new class extends Notification implements NtfyNotification
+        {
+            public function toNtfy(object $notifiable): Message
+            {
+                $message = new Message;
+                $message->title('Fake title');
+
+                return $message;
+            }
+        };
+
+        $response = $channel->send($this->routedNotifiable(topic: 'alerts'), $notification);
+
+        $this->assertInstanceOf(FakeMessageResponse::class, $response);
+        $this->assertNotNull($response->id());
+        $this->assertSame('alerts', $response->topic());
+        $this->assertSame('Fake title', $response->title());
+
+        $fake->assertSent(function (Message $message): bool {
+            $data = $message->getData();
+
+            return $data['topic'] === 'alerts' && $data['title'] === 'Fake title';
+        });
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * Create a notifiable that routes to the given ntfy server.
+     */
+    protected function routedNotifiable(string $url = 'https://ntfy.sh/', ?string $topic = 'alerts'): object
+    {
+        return new class($url, $topic)
+        {
+            public function __construct(
+                protected string $url,
+                protected ?string $topic,
+            ) {
+                //
+            }
+
+            public function routeNotificationFor($channel, $notification)
+            {
+                return ServerInfo::createWithoutAuth(
+                    url: $this->url,
+                    topic: $this->topic,
+                );
+            }
+        };
     }
 }
