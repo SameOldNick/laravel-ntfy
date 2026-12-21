@@ -22,6 +22,8 @@ class Ntfy
 {
     /**
      * Create a new Ntfy service instance.
+     *
+     * @param  array<string, mixed>  $httpOptions
      */
     public function __construct(
         #[Config('ntfy.enabled', false)]
@@ -105,10 +107,12 @@ class Ntfy
 
     /**
      * Get the HTTP options for the Ntfy Client.
+     *
+     * @return array<string, mixed>
      */
     protected function getHttpOptions(ServerInfo $serverInfo): array
     {
-        return array_merge($this->httpOptions, $serverInfo->httpOptions ?? []);
+        return array_replace_recursive($this->httpOptions, $serverInfo->httpOptions ?? []);
     }
 
     /**
@@ -135,12 +139,16 @@ class Ntfy
         try {
             $response->throw();
 
-            return new MessageResponse($response->json());
+            $data = $response->json();
+
+            return new MessageResponse(is_array($data) ? $data : []);
         } catch (RequestException $e) {
-            if ($e->response->header('Content-Type') === 'application/json') {
+            $contentType = strtolower((string) $e->response->header('Content-Type'));
+
+            if (str_starts_with($contentType, 'application/json') || str_starts_with($contentType, 'application/problem+json')) {
                 $json = $e->response->json();
 
-                if (isset($json['error'], $json['code'])) {
+                if (is_array($json) && isset($json['error'], $json['code'])) {
                     $message = sprintf(
                         '%s (error code: %s, http status: %s)',
                         $json['error'],

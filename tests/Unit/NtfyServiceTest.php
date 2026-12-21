@@ -189,6 +189,74 @@ class NtfyServiceTest extends TestCase
     }
 
     /**
+     * Test HTTP options are merged recursively with per-server options.
+     */
+    public function test_http_options_are_merged_recursively(): void
+    {
+        config()->set('ntfy.http', [
+            'timeout' => 30,
+            'retry' => [
+                'enabled' => true,
+                'max_attempts' => 5,
+                'delay' => 250,
+            ],
+        ]);
+
+        $ntfy = new Ntfy(httpOptions: config('ntfy.http'));
+
+        $serverInfo = ServerInfo::createWithoutAuth(
+            url: 'https://ntfy.sh/',
+            http: [
+                'timeout' => 15,
+                'retry' => [
+                    'max_attempts' => 2,
+                ],
+            ],
+        );
+
+        $client = $ntfy->createClient($serverInfo);
+
+        $this->assertSame(15, $client->options['timeout'] ?? null);
+        $this->assertSame(true, $client->options['retry']['enabled'] ?? null);
+        $this->assertSame(2, $client->options['retry']['max_attempts'] ?? null);
+        $this->assertSame(250, $client->options['retry']['delay'] ?? null);
+    }
+
+    /**
+     * Test top-level HTTP options apply when using ServerInfo::fromConfig().
+     */
+    public function test_top_level_http_options_apply_to_server_info_from_config(): void
+    {
+        config()->set('ntfy.http', ['timeout' => 42]);
+        config()->set('ntfy.global', [
+            'server_url' => 'https://ntfy.example.com/',
+        ]);
+
+        $ntfy = new Ntfy(httpOptions: config('ntfy.http'));
+        $client = $ntfy->createClient(ServerInfo::fromConfig());
+
+        $this->assertSame(42, $client->options['timeout'] ?? null);
+    }
+
+    /**
+     * Test a successful non-JSON response returns an empty MessageResponse.
+     */
+    public function test_non_json_success_response_returns_empty_message_response(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response('', 200, ['Content-Type' => 'text/plain']),
+        ]);
+
+        $message = new Message;
+        $message->topic('test-topic');
+
+        $response = $this->ntfy->send($message, ServerInfo::createWithoutAuth('https://ntfy.sh/'));
+
+        $this->assertInstanceOf(MessageResponse::class, $response);
+        $this->assertNull($response->id());
+    }
+
+    /**
      * Test that Ntfy sends a message via the client.
      */
     public function test_ntfy_sends_message_mocked(): void

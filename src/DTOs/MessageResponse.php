@@ -13,7 +13,7 @@ class MessageResponse
     /**
      * Create a new MessageResponse instance.
      *
-     * @param  array  $responseData  Raw response data from ntfy server
+     * @param  array<string, mixed>  $responseData  Raw response data from ntfy server
      */
     public function __construct(
         protected readonly array $responseData,
@@ -83,6 +83,8 @@ class MessageResponse
 
     /**
      * Get the raw response data from the ntfy server.
+     *
+     * @return array<string, mixed>
      */
     public function getResponseData(): array
     {

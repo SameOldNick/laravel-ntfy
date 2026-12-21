@@ -388,9 +388,9 @@ class NtfyClientTest extends TestCase
     }
 
     /**
-     * Test client throws endpoint exception on request error with json response.
+     * Test client returns the raw response on a JSON error response.
      */
-    public function test_client_throws_endpoint_exception_on_json_error(): void
+    public function test_client_returns_json_error_response(): void
     {
         Http::fake([
             'https://ntfy.sh/*' => Http::response([
@@ -414,9 +414,9 @@ class NtfyClientTest extends TestCase
     }
 
     /**
-     * Test client throws endpoint exception on request error without json response.
+     * Test client returns the raw response on a non-JSON error response.
      */
-    public function test_client_throws_endpoint_exception_on_non_json_error(): void
+    public function test_client_returns_non_json_error_response(): void
     {
         Http::fake([
             'https://ntfy.sh/*' => Http::response('Internal Server Error', 500, ['Content-Type' => 'text/plain']),
@@ -432,6 +432,27 @@ class NtfyClientTest extends TestCase
 
         $this->assertInstanceOf(Response::class, $response);
         $this->assertEquals(500, $response->status());
+    }
+
+    /**
+     * Test client throws a clear exception when a storage attachment is missing.
+     */
+    public function test_client_throws_when_storage_attachment_is_missing(): void
+    {
+        Storage::fake('local');
+        Http::fake();
+
+        $client = new Client(new Server('https://ntfy.sh/'));
+
+        $message = MessageBuilder::make()
+            ->topic('test')
+            ->attachStorage('missing-file.txt', 'local')
+            ->build();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('could not be read');
+
+        $client->send($message);
     }
 
     /**
@@ -580,6 +601,37 @@ class NtfyClientTest extends TestCase
                    $response->status() === 200 &&
                    $response->json('id') === 'msg-retry';
         });
+    }
+
+    /**
+     * Test client does not retry client error responses.
+     */
+    public function test_client_http_retry_options_does_not_retry_client_errors(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response(['error' => 'Unauthorized'], 401),
+        ]);
+
+        $server = new Server('https://ntfy.sh/');
+        $options = [
+            'retry' => [
+                'enabled' => true,
+                'max_attempts' => 3,
+                'delay' => 1,
+            ],
+        ];
+
+        $client = new Client($server, options: $options);
+
+        $message = new Message;
+        $message->topic('test');
+
+        $response = $client->send($message);
+
+        $this->assertInstanceOf(Response::class, $response);
+        $this->assertSame(401, $response->status());
+
+        Http::assertSentCount(1);
     }
 
     /**

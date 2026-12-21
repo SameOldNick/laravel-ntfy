@@ -14,6 +14,8 @@ class ServerInfo
      * Create a new ServerInfo instance.
      *
      * It's recommended to use the static factory methods.
+     *
+     * @param  array<string, mixed>|null  $httpOptions
      */
     public function __construct(
         public readonly string $url,
@@ -66,11 +68,13 @@ class ServerInfo
 
     /**
      * Create a ServerInfo instance from an array.
+     *
+     * @param  array<string, mixed>  $array
      */
     public static function fromArray(array $array): self
     {
         return new self(
-            url: $array['server_url'],
+            url: is_string($array['server_url'] ?? null) ? $array['server_url'] : '',
             authUsername: $array['auth_username'] ?? null,
             authPassword: $array['auth_password'] ?? null,
             authToken: $array['auth_token'] ?? null,
@@ -81,6 +85,8 @@ class ServerInfo
 
     /**
      * Create ServerInfo with username and password authentication.
+     *
+     * @param  array<string, mixed>|null  $http
      */
     public static function createWithAuth(string $url, string $username, string $password, ?string $topic = null, ?array $http = null): self
     {
@@ -95,6 +101,8 @@ class ServerInfo
 
     /**
      * Create ServerInfo with token authentication.
+     *
+     * @param  array<string, mixed>|null  $http
      */
     public static function createWithToken(string $url, string $token, ?string $topic = null, ?array $http = null): self
     {
@@ -108,6 +116,8 @@ class ServerInfo
 
     /**
      * Create ServerInfo without authentication.
+     *
+     * @param  array<string, mixed>|null  $http
      */
     public static function createWithoutAuth(string $url, ?string $topic = null, ?array $http = null): self
     {

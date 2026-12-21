@@ -87,6 +87,17 @@ class ServerInfoTest extends TestCase
     }
 
     /**
+     * Test from array defaults a missing server_url to an empty invalid URL.
+     */
+    public function test_from_array_defaults_missing_server_url_to_empty_string(): void
+    {
+        $info = ServerInfo::fromArray([]);
+
+        $this->assertSame('', $info->url);
+        $this->assertFalse($info->hasUrl());
+    }
+
+    /**
      * Test from array defaults optional keys to null.
      */
     public function test_from_array_defaults_optional_keys_to_null(): void

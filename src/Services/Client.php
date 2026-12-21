@@ -4,6 +4,7 @@ namespace SameOldNick\Ntfy\Services;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -13,12 +14,14 @@ use Ntfy\Auth\User;
 use Ntfy\Message;
 use Ntfy\Server;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
+use Throwable;
 
 class Client
 {
     /**
      * @param  Server  $server  Server URI
      * @param  User|Token|null  $auth  Authentication class instance
+     * @param  array<string, mixed>|null  $options  HTTP client options
      */
     public function __construct(
         public readonly Server $server,
@@ -130,7 +133,11 @@ class Client
         }
 
         if (isset($data['actions']) && is_array($data['actions']) && count($data['actions']) > 0) {
-            $headers['X-Actions'] = json_encode($data['actions']);
+            $encoded = json_encode($data['actions']);
+
+            if ($encoded !== false) {
+                $headers['X-Actions'] = $encoded;
+            }
         }
 
         return $headers;
@@ -148,7 +155,17 @@ class Client
         }
 
         if ($message->path !== null) {
-            return Storage::disk($message->disk)->get($message->path);
+            $content = Storage::disk($message->disk)->get($message->path);
+
+            if (! is_string($content)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Attachment file [%s] could not be read from disk [%s].',
+                    $message->path,
+                    (string) ($message->disk ?? config('filesystems.default', 'default')),
+                ));
+            }
+
+            return $content;
         }
 
         throw new InvalidArgumentException('MessageWithAttachment must have either content or path set.');
@@ -165,24 +182,37 @@ class Client
 
         $options = $this->options ?? [];
 
-        if ($options['timeout'] ?? 10 > 0) {
-            $httpClient = $httpClient->timeout($options['timeout'] ?? 10);
+        $timeout = $this->normalizeTimeout($options['timeout'] ?? 10);
+
+        if ($timeout !== null) {
+            $httpClient = $httpClient->timeout($timeout);
         }
 
-        if ($options['connect_timeout'] ?? 5 > 0) {
-            $httpClient = $httpClient->connectTimeout($options['connect_timeout'] ?? 5);
+        $connectTimeout = $this->normalizeTimeout($options['connect_timeout'] ?? 5);
+
+        if ($connectTimeout !== null) {
+            $httpClient = $httpClient->connectTimeout($connectTimeout);
         }
 
-        if ($options['retry']['enabled'] ?? false) {
-            $httpClient = $httpClient->retry($options['retry']['max_attempts'] ?? 3, $options['retry']['delay'] ?? 0, throw: false);
+        $retry = $options['retry'] ?? null;
+
+        if (is_array($retry) && ($retry['enabled'] ?? false)) {
+            $httpClient = $httpClient->retry(
+                max(1, (int) ($retry['max_attempts'] ?? 3)),
+                max(0, (int) ($retry['delay'] ?? 0)),
+                fn (Throwable $exception): bool => $this->shouldRetry($exception),
+                throw: false,
+            );
         }
 
         if (isset($options['verify_ssl']) && $options['verify_ssl'] === false) {
             $httpClient = $httpClient->withoutVerifying();
         }
 
-        if ($options['options'] ?? false) {
-            $httpClient = $httpClient->withOptions($options['options'] ?? []);
+        $guzzleOptions = $options['options'] ?? null;
+
+        if (is_array($guzzleOptions) && $guzzleOptions !== []) {
+            $httpClient = $httpClient->withOptions($guzzleOptions);
         }
 
         if ($this->auth) {
@@ -199,5 +229,41 @@ class Client
         }
 
         return $httpClient;
+    }
+
+    /**
+     * Normalize a timeout option, returning null when no timeout should be applied.
+     */
+    protected function normalizeTimeout(mixed $value): int|float|null
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $timeout = (float) $value;
+
+        if ($timeout <= 0) {
+            return null;
+        }
+
+        return $timeout === (float) (int) $timeout ? (int) $timeout : $timeout;
+    }
+
+    /**
+     * Determine whether a failed request should be retried.
+     */
+    protected function shouldRetry(Throwable $exception): bool
+    {
+        if ($exception instanceof ConnectionException) {
+            return true;
+        }
+
+        if ($exception instanceof RequestException) {
+            $status = $exception->response->status();
+
+            return $status === 429 || $status >= 500;
+        }
+
+        return false;
     }
 }

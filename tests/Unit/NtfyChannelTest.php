@@ -4,6 +4,7 @@ namespace SameOldNick\Ntfy\Tests\Unit;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Response;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
@@ -1155,6 +1156,27 @@ class NtfyChannelTest extends TestCase
 
         $this->expectException(EndpointException::class);
         $this->expectExceptionMessage('Request error: invalid access token (error code: 40101, http status: 401)');
+
+        $channel->send($this->routedNotifiable(), $this->simpleNotification());
+    }
+
+    /**
+     * Test channel parses JSON error responses with a charset content type.
+     */
+    public function test_channel_parses_json_error_response_with_charset_content_type(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response([
+                'error' => 'rate limit exceeded',
+                'code' => 42901,
+                'http' => 429,
+            ], 429, ['Content-Type' => 'application/json; charset=utf-8']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->expectException(EndpointException::class);
+        $this->expectExceptionMessage('Request error: rate limit exceeded (error code: 42901, http status: 429)');
 
         $channel->send($this->routedNotifiable(), $this->simpleNotification());
     }

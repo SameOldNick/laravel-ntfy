@@ -75,51 +75,11 @@ return [
          * The topic to use.
          */
         'topic' => env('NTFY_DEFAULT_TOPIC', null),
-
-        /**
-         * HTTP options for the Ntfy Client.
-         * These options will be merged with any options specified in the ServerInfo object.
-         */
-        'http' => [
-            /**
-             * The timeout for HTTP requests in seconds.
-             * Set to 0 for no timeout.
-             */
-            'timeout' => env('NTFY_HTTP_TIMEOUT', 10),
-
-            /**
-             * The connection timeout for HTTP requests in seconds.
-             * Set to 0 for no timeout.
-             */
-            'connect_timeout' => env('NTFY_HTTP_CONNECT_TIMEOUT', 10),
-
-            /**
-             * Whether to verify SSL certificates.
-             * Set to false to disable SSL verification (not recommended).
-             */
-            'verify_ssl' => env('NTFY_HTTP_VERIFY_SSL', true),
-
-            /**
-             * Retry settings for HTTP requests.
-             * 'enabled' => Whether to enable retries.
-             * 'max_attempts' => Maximum number of retry attempts.
-             * 'delay' => Delay between retries in milliseconds.
-             */
-            'retry' => [
-                'enabled' => env('NTFY_HTTP_RETRY_ENABLED', true),
-                'max_attempts' => env('NTFY_HTTP_RETRY_MAX_ATTEMPTS', 3),
-                'delay' => env('NTFY_HTTP_RETRY_DELAY', 100), // in milliseconds
-            ],
-
-            'options' => [
-                // Additional Guzzle options can be added here.
-            ],
-        ],
     ],
 
     /**
      * HTTP options for the Ntfy Client.
-     * These options will be merged with any options specified in the ServerInfo object.
+     * These options are merged recursively with any options specified in a ServerInfo object.
      */
     'http' => [
         /**
@@ -142,13 +102,13 @@ return [
 
         /**
          * Retry settings for HTTP requests.
-         * 'enabled' => Whether to enable retries.
-         * 'max_attempts' => Maximum number of retry attempts.
+         * 'enabled' => Whether to retry transient failures (connection errors, 429, 5xx).
+         * 'max_attempts' => Maximum number of attempts, including the first.
          * 'delay' => Delay between retries in milliseconds.
          */
         'retry' => [
             'enabled' => env('NTFY_HTTP_RETRY_ENABLED', true),
-            'max_attempts' => env('NTFY_HTTP_RETRY_MAX_ATTEMPTS', 3),
+            'max_attempts' => env('NTFY_HTTP_RETRY_MAX_ATTEMPTS', 3), // total attempts, including the first
             'delay' => env('NTFY_HTTP_RETRY_DELAY', 100), // in milliseconds
         ],
 
