@@ -38,10 +38,7 @@ class NtfyChannel
     public function send(object $notifiable, Notification $notification): ?MessageResponse
     {
         if (! $this->isEnabled($notifiable)) {
-            Log::warning('NtfyChannel: Ntfy is not enabled. Skipping notification.', [
-                'notifiable' => $notifiable,
-                'notification' => $notification,
-            ]);
+            Log::warning('NtfyChannel: Ntfy is not enabled. Skipping notification.', $this->logContext($notifiable, $notification));
 
             return null;
         }
@@ -50,10 +47,7 @@ class NtfyChannel
 
         if (! ($message instanceof Message || $message instanceof MessageWithAttachment)) {
             // Notification doesn't have a toNtfy method or doesn't implement NtfyNotification contract
-            Log::warning('NtfyChannel: Notification does not implement NtfyNotification contract or have a toNtfy method. Skipping notification.', [
-                'notifiable' => $notifiable,
-                'notification' => $notification,
-            ]);
+            Log::warning('NtfyChannel: Notification does not implement NtfyNotification contract or have a toNtfy method. Skipping notification.', $this->logContext($notifiable, $notification));
 
             return null;
         }
@@ -66,10 +60,7 @@ class NtfyChannel
 
         if (! $routeTo instanceof ServerInfo) {
             // If $routeTo is not a ServerInfo instance, log a warning and skip sending the notification
-            Log::warning('NtfyChannel: routeNotificationFor did not return server info for notifiable', [
-                'notifiable' => $notifiable,
-                'notification' => $notification,
-            ]);
+            Log::warning('NtfyChannel: routeNotificationFor did not return server info for notifiable', $this->logContext($notifiable, $notification));
 
             return null;
         }
@@ -137,5 +128,17 @@ class NtfyChannel
         return $message instanceof Message || $message instanceof MessageWithAttachment ? $message : null;
     }
 
+    /**
+     * Build a safe log context without serializing whole model instances.
+     *
+     * @return array<string, mixed>
+     */
+    protected function logContext(object $notifiable, Notification $notification): array
+    {
+        return [
+            'notifiable' => $notifiable::class,
+            'notifiable_id' => $notifiable instanceof Model ? $notifiable->getKey() : null,
+            'notification' => $notification::class,
+        ];
     }
 }
