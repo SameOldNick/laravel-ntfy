@@ -48,94 +48,55 @@ Upgrade this repository from sameoldnick/laravel-ntfy 2.x to v3.0.
 Switch the `sameoldnick/laravel-ntfy` version constraint to `^3.0`. Update the `sameoldnick/laravel-ntfy` version constraint in `composer.json` and run `composer update` to update `sameoldnick/laravel-ntfy` in `composer.lock`; do not edit files in `vendor/`.
 
 Before editing:
-- Read the package's v3 `CHANGELOG.md` upgrade notes; otherwise
-  inspect `git diff v2.3.0..v3.0.0` and the README sections "Handling delivery
-  errors", "Class-based messages", and "Testing".
+- Read the package's v3 `CHANGELOG.md` upgrade notes; otherwise inspect `git diff v2.3.0..v3.0.0` and the README sections "Handling delivery errors", "Class-based messages", and "Testing".
 - After editing run `php artisan config:clear`, Pint, and the relevant tests.
 
 Inspect and update:
 
 1. Classes extending `NtfyChannel` or overriding its methods:
-   - `send()` now returns `?SameOldNick\Ntfy\DTOs\MessageResponse`, not
-     `Illuminate\Http\Client\Response`. Callers using `status()`, `json()`,
-     `body()`, or `throw()` must switch to `MessageResponse` accessors
-     (`id()`, `topic()`, `title()`, `message()`, `getResponseData()`, etc.).
-   - `toMessage()` now declares a `Message|MessageWithAttachment|null` return
-     type; overrides must match.
+   - `send()` now returns `?SameOldNick\Ntfy\DTOs\MessageResponse`, not `Illuminate\Http\Client\Response`. Callers using `status()`, `json()`, `body()`, or `throw()` must switch to `MessageResponse` accessors (`id()`, `topic()`, `title()`, `message()`, `getResponseData()`, etc.).
+   - `toMessage()` now declares a `Message|MessageWithAttachment|null` return type; overrides must match.
    - `send()` now throws:
      * `Ntfy\Exception\EndpointException` for non-2xx HTTP responses;
-     * `Ntfy\Exception\NtfyException` wrapping
-       `Illuminate\Http\Client\ConnectionException` for connection failures
-       (previously the raw `ConnectionException` escaped);
-     * `SameOldNick\Ntfy\Exceptions\InvalidServerUrlException` for an invalid
-       server URL (it extends `NtfyException`).
-     `EndpointException` does not extend `NtfyException`. Update existing catch
-     blocks that catch `ConnectionException` from notification channel paths.
-     Laravel's `NotificationSender` fires `NotificationFailed` and rethrows, so
-     `Notification::send()` / `$notifiable->notify()` calls can now throw.
-   - Skipped deliveries still return `null` without throwing: disabled channel,
-     missing `toNtfy()`, or an invalid `routeNotificationFor()` result. Invalid
-     route arrays now log a warning and skip instead of causing a type error.
-   - Check custom `ResolvesNtfyConfiguration` bindings and notifiables with a
-     custom `ntfyConfiguration()` method; the channel now prefers the relation
-     method when present.
+     * `Ntfy\Exception\NtfyException` wrapping `Illuminate\Http\Client\ConnectionException` for connection failures (previously the raw `ConnectionException` escaped);
+     * `SameOldNick\Ntfy\Exceptions\InvalidServerUrlException` for an invalid server URL (it extends `NtfyException`).
+     `EndpointException` does not extend `NtfyException`. Update existing catch blocks that catch `ConnectionException` from notification channel paths. Laravel's `NotificationSender` fires `NotificationFailed` and rethrows, so `Notification::send()` / `$notifiable->notify()` calls can now throw.
+   - Skipped deliveries still return `null` without throwing: disabled channel, missing `toNtfy()`, or an invalid `routeNotificationFor()` result. Invalid route arrays now log a warning and skip instead of causing a type error.
+   - Check custom `ResolvesNtfyConfiguration` bindings and notifiables with a custom `ntfyConfiguration()` method; the channel now prefers the relation method when present.
 
 2. Direct calls to `NtfyChannel::send()` or `Ntfy::sendRequest()`:
    - Update anything expecting a raw `Response` from the channel.
-   - Update tests/mocks/spies expecting the channel to call `Ntfy::sendRequest()`;
-     it now calls `Ntfy::send()`. `Ntfy::fake()` now intercepts both `send()` and
-     `sendRequest()`.
+   - Update tests/mocks/spies expecting the channel to call `Ntfy::sendRequest()`; it now calls `Ntfy::send()`. `Ntfy::fake()` now intercepts both `send()` and `sendRequest()`.
 
 3. Call sites relying on failed deliveries being silent:
-   - Audit every `notify()` / `Notification::send()` path with the `ntfy` channel,
-     especially loops over recipients or actionable targets and queued jobs.
-   - Isolate failures per recipient/target or catch and record them so one ntfy
-     failure does not abort remaining deliveries or cause a job retry to resend
-     deliveries that already succeeded.
-   - Preserve existing domain failure logging (e.g. alert log status) where
-     present; ensure the final error message is the one you intend (events and
-     `trackAlert()`-style catchers may both write it).
+   - Audit every `notify()` / `Notification::send()` path with the `ntfy` channel, especially loops over recipients or actionable targets and queued jobs.
+   - Isolate failures per recipient/target or catch and record them so one ntfy failure does not abort remaining deliveries or cause a job retry to resend deliveries that already succeeded.
+   - Preserve existing domain failure logging (e.g. alert log status) where present; ensure the final error message is the one you intend (events and `trackAlert()`-style catchers may both write it).
 
 4. Published config:
-   - If `config/ntfy.php` contains `ntfy.global.http`, remove that block and move
-     any customized values into `ntfy.http`. Do not leave both: the old block is
-     still read by `ServerInfo::fromConfig()` and merged over `ntfy.http`, so it
-     would override the new location.
-   - No new package migration ships with 3.0. Do not republish package
-     migrations or expect a migration to run.
+   - If `config/ntfy.php` contains `ntfy.global.http`, remove that block and move any customized values into `ntfy.http`. Do not leave both: the old block is still read by `ServerInfo::fromConfig()` and merged over `ntfy.http`, so it would override the new location.
+   - No new package migration ships with 3.0. Do not republish package migrations or expect a migration to run.
 
 5. If `ntfy.model.default` is configured:
-   - Callbacks and `class@method` handlers must return an instance of the
-     configured `ntfy.model.class` (or `null`/`false`); returning any other
-     `Model` now throws `InvalidArgumentException`.
-   - Array callables are no longer treated as callbacks, and unsupported config
-     value types throw `InvalidArgumentException`.
+   - Callbacks and `class@method` handlers must return an instance of the configured `ntfy.model.class` (or `null`/`false`); returning any other `Model` now throws `InvalidArgumentException`.
+   - Array callables are no longer treated as callbacks, and unsupported config value types throw `InvalidArgumentException`.
 
 6. `ServerInfo` and `MessageBuilder`:
-   - `ServerInfo::fromArray()` / `fromConfig()` now validate input and throw
-     `InvalidArgumentException` on missing/non-string `server_url` or wrong
-     option types. Fix direct callers and tests.
-   - `MessageBuilder::attachFile()` throws `InvalidArgumentException` for a
-     missing/unreadable file.
-   - `attachURL()` is applied during `build()` and is mutually exclusive with
-     file/content attachments; `reset()` clears attachments.
+   - `ServerInfo::fromArray()` / `fromConfig()` now validate input and throw `InvalidArgumentException` on missing/non-string `server_url` or wrong option types. Fix direct callers and tests.
+   - `MessageBuilder::attachFile()` throws `InvalidArgumentException` for a missing/unreadable file.
+   - `attachURL()` is applied during `build()` and is mutually exclusive with file/content attachments; `reset()` clears attachments.
 
 7. `NtfyNotification` / `toNtfy()`:
-   - `toNtfy()` may now return `SameOldNick\Ntfy\Messages\NtfyMessage` in addition
-     to `Message|MessageWithAttachment`. Existing narrower return types remain
-     valid. Direct callers of `toNtfy()` must call `build()` on an `NtfyMessage`.
+   - `toNtfy()` may now return `SameOldNick\Ntfy\Messages\NtfyMessage` in addition to `Message|MessageWithAttachment`. Existing narrower return types remain valid. Direct callers of `toNtfy()` must call `build()` on an `NtfyMessage`.
 
 8. HTTP retry behavior:
-   - The client now retries only connection failures, 429, and 5xx; other 4xx
-     responses fail fast. `retry.max_attempts` is the total attempt count
-     (minimum 1). Update tests asserting retry counts or silent 4xx handling.
+   - The client now retries only connection failures, 429, and 5xx; other 4xx responses fail fast. `retry.max_attempts` is the total attempt count (minimum 1). Update tests asserting retry counts or silent 4xx handling.
 
 9. Tests:
    - Update tests affected by throwing behavior, response types, mocks, and config.
    - Add focused regression tests for:
      * an ntfy HTTP error marking the domain failure (e.g. alert log `Failed`);
-     * a failing ntfy target being isolated so other recipients/targets still
-       receive deliveries;
+     * a failing ntfy target being isolated so other recipients/targets still receive deliveries;
      * the app no longer reading `ntfy.global.http`.
 ```
 
