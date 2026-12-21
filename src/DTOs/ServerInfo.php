@@ -3,6 +3,7 @@
 namespace SameOldNick\Ntfy\DTOs;
 
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use SameOldNick\Ntfy\Enums\AuthMethod;
 
 /**
@@ -58,21 +59,27 @@ class ServerInfo
 
     /**
      * Create a ServerInfo instance from configuration.
+     *
+     * @throws InvalidArgumentException
      */
     public static function fromConfig(): self
     {
         $config = config('ntfy.global', []);
 
-        return self::fromArray(array_merge($config));
+        return self::fromArray(is_array($config) ? $config : []);
     }
 
     /**
      * Create a ServerInfo instance from an array.
      *
      * @param  array<string, mixed>  $array
+     *
+     * @throws InvalidArgumentException
      */
     public static function fromArray(array $array): self
     {
+        self::validateArray($array);
+
         return new self(
             url: is_string($array['server_url'] ?? null) ? $array['server_url'] : '',
             authUsername: $array['auth_username'] ?? null,
@@ -81,6 +88,40 @@ class ServerInfo
             topic: $array['topic'] ?? null,
             httpOptions: $array['http'] ?? null,
         );
+    }
+
+    /**
+     * Validate the provided array for required keys and types.
+     *
+     * @param  array<string, mixed>  $array
+     *
+     * @throws InvalidArgumentException Throws if required keys are missing or types are incorrect.
+     */
+    public static function validateArray(array $array): void
+    {
+        if (! isset($array['server_url']) || ! is_string($array['server_url'])) {
+            throw new InvalidArgumentException('The "server_url" key must be provided and must be a string.');
+        }
+
+        if (isset($array['auth_username']) && ! is_string($array['auth_username'])) {
+            throw new InvalidArgumentException('The "auth_username" key must be a string if provided.');
+        }
+
+        if (isset($array['auth_password']) && ! is_string($array['auth_password'])) {
+            throw new InvalidArgumentException('The "auth_password" key must be a string if provided.');
+        }
+
+        if (isset($array['auth_token']) && ! is_string($array['auth_token'])) {
+            throw new InvalidArgumentException('The "auth_token" key must be a string if provided.');
+        }
+
+        if (isset($array['topic']) && ! is_string($array['topic'])) {
+            throw new InvalidArgumentException('The "topic" key must be a string if provided.');
+        }
+
+        if (isset($array['http']) && ! is_array($array['http'])) {
+            throw new InvalidArgumentException('The "http" key must be an array if provided.');
+        }
     }
 
     /**

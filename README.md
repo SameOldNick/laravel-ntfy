@@ -10,6 +10,8 @@ A Laravel package for sending [ntfy](https://ntfy.sh/) push notifications. It pr
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Sending notifications](#sending-notifications)
+  - [Class-based messages](#class-based-messages)
+  - [Handling delivery errors](#handling-delivery-errors)
 - [Sending messages directly with the service](#sending-messages-directly-with-the-service)
 - [Testing](#testing)
 - [Handling responses](#handling-responses)
@@ -392,6 +394,8 @@ $server = ServerInfo::createWithoutAuth(
     topic: 'alerts',
 );
 ```
+
+`ServerInfo::fromArray()` and `ServerInfo::fromConfig()` validate the array shape: `server_url` is required and must be a string, while optional fields must have the expected types (`auth_token`/credentials/topic strings, `http` array). Invalid arrays throw `InvalidArgumentException`. When a notification channel's `routeNotificationFor()` returns an invalid array, the channel logs a warning and skips delivery.
 
 ### `MessageBuilder` methods
 

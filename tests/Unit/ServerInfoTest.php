@@ -2,6 +2,7 @@
 
 namespace SameOldNick\Ntfy\Tests\Unit;
 
+use InvalidArgumentException;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
 use SameOldNick\Ntfy\Enums\AuthMethod;
 use SameOldNick\Ntfy\ServiceProvider;
@@ -87,14 +88,55 @@ class ServerInfoTest extends TestCase
     }
 
     /**
-     * Test from array defaults a missing server_url to an empty invalid URL.
+     * Test from array rejects a missing server_url.
      */
-    public function test_from_array_defaults_missing_server_url_to_empty_string(): void
+    public function test_from_array_rejects_missing_server_url(): void
     {
-        $info = ServerInfo::fromArray([]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('server_url');
 
-        $this->assertSame('', $info->url);
-        $this->assertFalse($info->hasUrl());
+        ServerInfo::fromArray([]);
+    }
+
+    /**
+     * Test from array rejects a non-string server_url.
+     */
+    public function test_from_array_rejects_non_string_server_url(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('server_url');
+
+        ServerInfo::fromArray(['server_url' => 123]);
+    }
+
+    /**
+     * Test from array rejects invalid optional field types.
+     */
+    public function test_from_array_rejects_invalid_optional_field_types(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('http');
+
+        ServerInfo::fromArray([
+            'server_url' => 'https://ntfy.example.com/',
+            'http' => 'not-an-array',
+        ]);
+    }
+
+    /**
+     * Test from config rejects invalid field types.
+     */
+    public function test_from_config_rejects_invalid_field_types(): void
+    {
+        config()->set('ntfy.global', [
+            'server_url' => 'https://ntfy.example.com/',
+            'auth_token' => ['invalid'],
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('auth_token');
+
+        ServerInfo::fromConfig();
     }
 
     /**

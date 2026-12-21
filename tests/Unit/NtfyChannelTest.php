@@ -1164,6 +1164,74 @@ class NtfyChannelTest extends TestCase
     }
 
     /**
+     * Test channel builds class-based NtfyMessage instances with attachments.
+     */
+    public function test_channel_builds_ntfy_message_instance_with_attachment(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response([
+                'id' => 'msg-class-attachment',
+                'topic' => 'alerts',
+                'title' => 'Attachment title',
+            ], 200, ['Content-Type' => 'application/json']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $notification = new class extends Notification implements NtfyNotification
+        {
+            public function toNtfy(object $notifiable): NtfyMessage
+            {
+                return new class extends NtfyMessage
+                {
+                    public function build(): MessageWithAttachment
+                    {
+                        return MessageBuilder::make()
+                            ->title('Attachment title')
+                            ->attachContent('Class-based attachment', 'report.txt')
+                            ->build();
+                    }
+                };
+            }
+        };
+
+        $response = $channel->send($this->routedNotifiable(topic: 'alerts'), $notification);
+
+        $this->assertInstanceOf(MessageResponse::class, $response);
+        $this->assertSame('msg-class-attachment', $response->id());
+        $this->assertSame('alerts', $response->topic());
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->method() === 'PUT'
+                && $request->url() === 'https://ntfy.sh/alerts'
+                && $request->hasHeader('X-Title', 'Attachment title')
+                && $request->hasHeader('X-Filename', 'report.txt')
+                && $request->body() === 'Class-based attachment';
+        });
+    }
+
+    /**
+     * Test channel skips a route array that cannot be converted to server info.
+     */
+    public function test_channel_returns_null_when_routing_array_is_invalid(): void
+    {
+        Http::fake();
+
+        $notifiable = new class
+        {
+            public function routeNotificationFor($channel, $notification)
+            {
+                return ['topic' => 'alerts'];
+            }
+        };
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $this->assertNull($channel->send($notifiable, $this->simpleNotification()));
+        Http::assertNothingSent();
+    }
+
+    /**
      * Test channel returns a MessageResponse on success.
      */
     public function test_channel_returns_message_response_on_success(): void

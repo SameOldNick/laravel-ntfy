@@ -5,6 +5,7 @@ namespace SameOldNick\Ntfy\Channels;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Ntfy\Exception\EndpointException;
 use Ntfy\Exception\NtfyException;
 use Ntfy\Message;
@@ -46,8 +47,8 @@ class NtfyChannel
         $message = $this->toMessage($notifiable, $notification);
 
         if (! ($message instanceof Message || $message instanceof MessageWithAttachment)) {
-            // Notification doesn't have a toNtfy method or doesn't implement NtfyNotification contract
-            Log::warning('NtfyChannel: Notification does not implement NtfyNotification contract or have a toNtfy method. Skipping notification.', $this->logContext($notifiable, $notification));
+            // Notification doesn't have a toNtfy method, doesn't implement NtfyNotification, or returned an invalid type
+            Log::warning('NtfyChannel: Notification does not implement NtfyNotification, have a toNtfy method, or toNtfy did not return a valid Message or MessageWithAttachment. Skipping notification.', $this->logContext($notifiable, $notification));
 
             return null;
         }
@@ -55,7 +56,15 @@ class NtfyChannel
         $routeTo = method_exists($notifiable, 'routeNotificationFor') ? $notifiable->routeNotificationFor('ntfy', $notification) : null;
 
         if (is_array($routeTo)) {
-            $routeTo = ServerInfo::fromArray($routeTo);
+            try {
+                $routeTo = ServerInfo::fromArray($routeTo);
+            } catch (InvalidArgumentException $e) {
+                Log::warning('NtfyChannel: routeNotificationFor returned invalid server info for notifiable', $this->logContext($notifiable, $notification) + [
+                    'reason' => $e->getMessage(),
+                ]);
+
+                return null;
+            }
         }
 
         if (! $routeTo instanceof ServerInfo) {
