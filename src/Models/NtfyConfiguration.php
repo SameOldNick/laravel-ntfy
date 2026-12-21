@@ -4,6 +4,7 @@ namespace SameOldNick\Ntfy\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
 use SameOldNick\Ntfy\Enums\AuthMethod;
 
@@ -22,7 +23,7 @@ class NtfyConfiguration extends Model
     /**
      * The attributes that are mass assignable.
      *
-     * @var array<int, string>
+     * @var list<string>
      */
     protected $fillable = [
         'server_url',
@@ -36,7 +37,7 @@ class NtfyConfiguration extends Model
     /**
      * The attributes that should be cast.
      *
-     * @var array
+     * @var array<string, string>
      */
     protected $casts = [
         'enabled' => 'boolean',
@@ -50,7 +51,7 @@ class NtfyConfiguration extends Model
     /**
      * The attributes that should be hidden for serialization.
      *
-     * @var array<int, string>
+     * @var list<string>
      */
     protected $hidden = [
         'auth_token',
@@ -61,14 +62,16 @@ class NtfyConfiguration extends Model
     /**
      * The accessors to append to the model's array form.
      *
-     * @var array
+     * @var list<string>
      */
     protected $appends = ['auth_method'];
 
     /**
      * Get the owning notifiable model.
+     *
+     * @return MorphTo<Model, $this>
      */
-    public function notifiable()
+    public function notifiable(): MorphTo
     {
         return $this->morphTo();
     }

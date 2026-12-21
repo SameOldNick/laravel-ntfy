@@ -104,13 +104,18 @@ class NtfyConfigurationResolver implements ResolvesNtfyConfiguration
             $morph->withDefault(fn ($related, $parent) => $this->validateDefault(
                 ($this->default)($related, $parent),
             ));
-        } elseif (is_callable($this->default) || is_string($this->default)) {
+        } elseif (is_string($this->default)) {
             $morph->withDefault(fn ($related, $parent) => $this->validateDefault(
                 app()->call($this->default, ['related' => $related, 'parent' => $parent]),
             ));
-        } elseif ($this->default) {
+        } elseif (is_array($this->default) || $this->default === true) {
             // `true` yields an empty instance and arrays are applied with forceFill().
             $morph->withDefault($this->default);
+        } elseif ($this->default !== false && $this->default !== null) {
+            throw new InvalidArgumentException(sprintf(
+                'The ntfy model default must be a boolean, array, Closure, class@method string, or null; [%s] given.',
+                get_debug_type($this->default),
+            ));
         }
 
         return $morph;
@@ -123,13 +128,13 @@ class NtfyConfigurationResolver implements ResolvesNtfyConfiguration
      */
     protected function validateDefault(mixed $default): mixed
     {
-        if ($default === null || $default === false || $default instanceof Model) {
+        if ($default === null || $default === false || $default instanceof $this->model) {
             return $default;
         }
 
         throw new InvalidArgumentException(sprintf(
             'The ntfy model default callback must return an instance of %s, [%s] returned.',
-            Model::class,
+            $this->model,
             get_debug_type($default),
         ));
     }

@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Notifications\Notification;
 use SameOldNick\Ntfy\Concerns\NtfyNotifiable;
-use Workbench\Workbench\Database\Factories\UserFactory;
+use SameOldNick\Ntfy\DTOs\ServerInfo;
+use Workbench\Database\Factories\UserFactory;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -22,6 +24,7 @@ class User extends Authenticatable
         routeNotificationForNtfy as ntfyRouteNotification;
     }
 
+    /** @var array<string, mixed>|null */
     public ?array $ntfyRoute = null;
 
     /**
@@ -39,6 +42,9 @@ class User extends Authenticatable
 
     /**
      * Route notifications for the ntfy channel.
+     *
+     * @param  Notification|null  $notification
+     * @return ServerInfo|array<string, mixed>|null
      */
     public function routeNotificationForNtfy($notification = null)
     {

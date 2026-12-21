@@ -2,6 +2,7 @@
 
 namespace SameOldNick\Ntfy\Concerns;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Notifications\Notification;
 use SameOldNick\Ntfy\Contracts\ResolvesNtfyConfiguration;
@@ -20,7 +21,7 @@ trait NtfyNotifiable
     /**
      * Get the ntfy configuration for the model.
      *
-     * @return MorphOne<NtfyConfiguration>
+     * @return MorphOne<Model, covariant Model>
      */
     public function ntfyConfiguration()
     {

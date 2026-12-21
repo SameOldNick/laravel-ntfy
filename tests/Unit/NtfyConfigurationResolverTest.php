@@ -217,6 +217,39 @@ class NtfyConfigurationResolverTest extends TestCase
     }
 
     /**
+     * Test a default callback returning the wrong model class is rejected.
+     */
+    public function test_rejects_default_callback_returning_wrong_model_class(): void
+    {
+        config([
+            'ntfy.model.class' => CustomNtfyConfiguration::class,
+            'ntfy.model.default' => fn ($related, $parent) => new NtfyConfiguration,
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('must return an instance of');
+
+        $this->app->make(ResolvesNtfyConfiguration::class)->resolveForNotifiable($user);
+    }
+
+    /**
+     * Test an unsupported default type is rejected.
+     */
+    public function test_rejects_invalid_default_type(): void
+    {
+        config(['ntfy.model.default' => 123]);
+
+        $user = User::factory()->create();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('must be a boolean, array, Closure');
+
+        $this->app->make(ResolvesNtfyConfiguration::class)->resolveForNotifiable($user);
+    }
+
+    /**
      * Test a string default is resolved through the container.
      */
     public function test_uses_default_class_method_string(): void

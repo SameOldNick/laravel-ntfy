@@ -13,7 +13,8 @@ return new class extends Migration
     {
         Schema::create('ntfy_configurations', function (Blueprint $table) {
             $table->id();
-            $table->morphs('notifiable');
+            $table->string('notifiable_type');
+            $table->unsignedBigInteger('notifiable_id');
             $table->string('server_url');
             $table->string('topic');
             // Store auth token, username, and password as text to allow for encryption and accommodate longer values

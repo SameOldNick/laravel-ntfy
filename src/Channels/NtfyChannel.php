@@ -101,9 +101,11 @@ class NtfyChannel
             return true;
         }
 
-        $ntfyConfiguration = app(ResolvesNtfyConfiguration::class)->resolveForNotifiable($notifiable);
+        $ntfyConfiguration = method_exists($notifiable, 'ntfyConfiguration')
+            ? $notifiable->getRelationValue('ntfyConfiguration')
+            : app(ResolvesNtfyConfiguration::class)->resolveForNotifiable($notifiable);
 
-        if ($ntfyConfiguration === null) {
+        if (! $ntfyConfiguration instanceof Model) {
             // No stored configuration: delivery is still possible through routeNotificationFor.
             return true;
         }
