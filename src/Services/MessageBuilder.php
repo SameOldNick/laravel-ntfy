@@ -3,7 +3,10 @@
 namespace SameOldNick\Ntfy\Services;
 
 use Illuminate\Support\Traits\ForwardsCalls;
-use Ntfy\Exception\NtfyException;
+use InvalidArgumentException;
+use Ntfy\Action\Broadcast;
+use Ntfy\Action\Http;
+use Ntfy\Action\View;
 use Ntfy\Message;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 
@@ -23,6 +26,10 @@ class MessageBuilder
     protected ?string $attachmentContent = null;
 
     protected ?string $attachmentFilename = null;
+
+    protected ?string $attachmentUrl = null;
+
+    protected string $attachmentUrlName = '';
 
     /**
      * Create a new builder instance.
@@ -92,6 +99,8 @@ class MessageBuilder
 
     /**
      * Attach tags (emojis or strings).
+     *
+     * @param  array<int, string|int>  $tags
      */
     public function tags(array $tags): self
     {
@@ -152,16 +161,28 @@ class MessageBuilder
         $this->attachmentPath = $path;
         $this->attachmentDisk = $disk;
         $this->attachmentFilename = $filename;
+        $this->attachmentContent = null;
+        $this->attachmentUrl = null;
 
         return $this;
     }
 
     /**
      * Attach a local file to the message by reading its content.
+     *
+     * @throws InvalidArgumentException if the file does not exist or cannot be read.
      */
     public function attachFile(string $path, ?string $filename = null): self
     {
+        if (! is_file($path) || ! is_readable($path)) {
+            throw new InvalidArgumentException(sprintf('Attachment file [%s] does not exist or is not readable.', $path));
+        }
+
         $content = file_get_contents($path);
+
+        if ($content === false) {
+            throw new InvalidArgumentException(sprintf('Attachment file [%s] could not be read.', $path));
+        }
 
         return $this->attachContent($content, $filename);
     }
@@ -176,12 +197,15 @@ class MessageBuilder
     {
         $this->attachmentContent = $content;
         $this->attachmentFilename = $filename;
+        $this->attachmentPath = null;
+        $this->attachmentDisk = null;
+        $this->attachmentUrl = null;
 
         return $this;
     }
 
     /**
-     * Detach any previously attached file or content.
+     * Detach any previously attached file, content, or URL.
      */
     public function removeAttachment(): self
     {
@@ -189,6 +213,8 @@ class MessageBuilder
         $this->attachmentContent = null;
         $this->attachmentDisk = null;
         $this->attachmentFilename = null;
+        $this->attachmentUrl = null;
+        $this->attachmentUrlName = '';
 
         return $this;
     }
@@ -198,7 +224,22 @@ class MessageBuilder
      */
     public function attachURL(string $url, string $name = ''): self
     {
-        $this->message->attachURL($url, $name);
+        $this->attachmentUrl = $url;
+        $this->attachmentUrlName = $name;
+        $this->attachmentPath = null;
+        $this->attachmentContent = null;
+        $this->attachmentDisk = null;
+        $this->attachmentFilename = null;
+
+        return $this;
+    }
+
+    /**
+     * Add an action button to the message.
+     */
+    public function action(Broadcast|Http|View $action): self
+    {
+        $this->message->action($action);
 
         return $this;
     }
@@ -225,12 +266,10 @@ class MessageBuilder
 
     /**
      * Finalize and return the Message instance.
-     *
-     * @throws NtfyException if required fields are missing when retrieved
      */
     public function build(): Message|MessageWithAttachment
     {
-        if ($this->attachmentPath || $this->attachmentContent) {
+        if ($this->attachmentPath !== null || $this->attachmentContent !== null) {
             return new MessageWithAttachment(
                 $this->message,
                 $this->attachmentPath,
@@ -238,6 +277,13 @@ class MessageBuilder
                 $this->attachmentContent,
                 $this->attachmentFilename,
             );
+        }
+
+        if ($this->attachmentUrl !== null) {
+            $message = clone $this->message;
+            $message->attachURL($this->attachmentUrl, $this->attachmentUrlName);
+
+            return $message;
         }
 
         return $this->message;
@@ -249,6 +295,7 @@ class MessageBuilder
     public function reset(): self
     {
         $this->message = new Message;
+        $this->removeAttachment();
 
         return $this;
     }
@@ -256,6 +303,7 @@ class MessageBuilder
     /**
      * Dynamically proxy any other method calls to the underlying Message instance.
      *
+     * @param  array<int, mixed>  $parameters
      * @return mixed
      */
     public function __call(string $method, array $parameters)

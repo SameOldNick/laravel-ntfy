@@ -405,7 +405,7 @@ $message = MessageBuilder::make()
     ->build();
 ```
 
-Call `removeAttachment()` to detach a previously attached file or content before calling `build()`.
+Call `removeAttachment()` to detach a previously attached file, content, or URL before calling `build()`.
 
 Attachments work in notifications too — return the result of `build()` from `toNtfy()`. When you do, type `toNtfy()` to return `Message|MessageWithAttachment`.
 

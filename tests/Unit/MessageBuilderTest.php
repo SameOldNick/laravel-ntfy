@@ -2,6 +2,8 @@
 
 namespace SameOldNick\Ntfy\Tests\Unit;
 
+use InvalidArgumentException;
+use Ntfy\Action\View;
 use Ntfy\Message;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 use SameOldNick\Ntfy\Services\MessageBuilder;
@@ -79,7 +81,10 @@ class MessageBuilderTest extends TestCase
             ->markdown($markdown)
             ->build();
 
-        $this->assertEquals($markdown, $message->getData()['markdown']);
+        $data = $message->getData();
+
+        $this->assertTrue($data['markdown']);
+        $this->assertEquals($markdown, $data['message']);
     }
 
     /**
@@ -397,9 +402,8 @@ class MessageBuilderTest extends TestCase
 
         $this->assertEquals('notifications', $data['topic']);
         $this->assertEquals('Task Complete', $data['title']);
-        // Markdown is stored in the 'markdown' field
-        $this->assertArrayHasKey('markdown', $data);
-        $this->assertEquals($markdown, $data['markdown']);
+        $this->assertTrue($data['markdown']);
+        $this->assertEquals($markdown, $data['message']);
         $this->assertEquals(3, $data['priority']);
         $this->assertEquals(['report', 'notification'], $data['tags']);
         $this->assertEquals('no', $data['cache']);
@@ -415,5 +419,84 @@ class MessageBuilderTest extends TestCase
         $result = $builder->topic('test');
 
         $this->assertSame($builder, $result);
+    }
+
+    /**
+     * Test builder reset clears any pending attachment.
+     */
+    public function test_builder_reset_clears_attachment(): void
+    {
+        $message = MessageBuilder::make()
+            ->topic('test')
+            ->attachContent('Sample content')
+            ->reset()
+            ->topic('new-topic')
+            ->build();
+
+        $this->assertInstanceOf(Message::class, $message);
+        $this->assertEquals('new-topic', $message->getData()['topic']);
+    }
+
+    /**
+     * Test the last attachment call wins.
+     */
+    public function test_builder_last_attachment_call_wins(): void
+    {
+        $message = MessageBuilder::make()
+            ->topic('test')
+            ->attachStorage('old-file.txt', 'local')
+            ->attachContent('New content')
+            ->build();
+
+        $this->assertInstanceOf(MessageWithAttachment::class, $message);
+        $this->assertNull($message->path);
+        $this->assertNull($message->disk);
+        $this->assertEquals('New content', $message->content);
+    }
+
+    /**
+     * Test attaching a URL can be removed before building.
+     */
+    public function test_builder_remove_attachment_clears_url(): void
+    {
+        $message = MessageBuilder::make()
+            ->topic('test')
+            ->attachURL('https://example.com/file.pdf', 'file.pdf')
+            ->removeAttachment()
+            ->build();
+
+        $this->assertInstanceOf(Message::class, $message);
+        $this->assertArrayNotHasKey('attach', $message->getData());
+    }
+
+    /**
+     * Test attaching a missing local file fails with a clear exception.
+     */
+    public function test_builder_attach_file_throws_for_missing_file(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('does not exist or is not readable');
+
+        MessageBuilder::make()->attachFile('/path/that/does/not/exist.txt');
+    }
+
+    /**
+     * Test builder action method remains fluent.
+     */
+    public function test_builder_action_is_fluent(): void
+    {
+        $action = new View;
+        $action->label('Open');
+        $action->url('https://example.com');
+
+        $message = MessageBuilder::make()
+            ->topic('test')
+            ->action($action)
+            ->title('Action Message')
+            ->build();
+
+        $this->assertInstanceOf(Message::class, $message);
+        $this->assertEquals('Action Message', $message->getData()['title']);
+        $this->assertCount(1, $message->getData()['actions']);
     }
 }
