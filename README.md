@@ -419,6 +419,8 @@ use SameOldNick\Ntfy\Facades\Ntfy;
 Ntfy::fake();
 
 // ... run code that sends notifications ...
+// Direct `Ntfy::send()`/`Ntfy::sendRequest()` calls and `ntfy` notification channel
+// deliveries are intercepted without making real HTTP requests.
 
 Ntfy::assertSent(fn ($message) => $message->getData()['title'] === 'Server down');
 Ntfy::assertNotSent(fn ($message) => $message->getData()['title'] === 'Server up');

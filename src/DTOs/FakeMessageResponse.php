@@ -6,9 +6,14 @@ use Illuminate\Support\Facades\Storage;
 
 class FakeMessageResponse extends MessageResponse
 {
+    /**
+     * @return array<string, mixed>|null
+     */
     public function attachment(): ?array
     {
-        return $this->responseData['attachment'] ?? null;
+        return is_array($this->responseData['attachment'] ?? null)
+            ? $this->responseData['attachment']
+            : null;
     }
 
     /**
@@ -22,6 +27,21 @@ class FakeMessageResponse extends MessageResponse
             return null;
         }
 
-        return $attachment['content'] ?? Storage::disk($attachment['disk'] ?? null)->get($attachment['path'] ?? null);
+        $content = $attachment['content'] ?? null;
+
+        if (is_string($content)) {
+            return $content;
+        }
+
+        $path = $attachment['path'] ?? null;
+
+        if (! is_string($path)) {
+            return null;
+        }
+
+        $disk = $attachment['disk'] ?? null;
+        $stored = Storage::disk(is_string($disk) ? $disk : null)->get($path);
+
+        return is_string($stored) ? $stored : null;
     }
 }

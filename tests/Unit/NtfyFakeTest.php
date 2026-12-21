@@ -3,6 +3,7 @@
 namespace SameOldNick\Ntfy\Tests\Unit;
 
 use Exception;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Storage;
 use Ntfy\Message;
 use PHPUnit\Framework\AssertionFailedError;
@@ -108,6 +109,29 @@ class NtfyFakeTest extends TestCase
 
         $this->assertInstanceOf(FakeMessageResponse::class, $response);
         $this->assertEquals('report.txt', $response->attachment()['filename']);
+    }
+
+    /**
+     * Test fake intercepts raw sendRequest calls.
+     */
+    public function test_fake_intercepts_send_request(): void
+    {
+        $message = new Message;
+        $message->title('Raw request');
+
+        $response = $this->fake->sendRequest($message, ServerInfo::createWithoutAuth(
+            url: 'https://ntfy.sh/',
+            topic: 'alerts',
+        ));
+
+        $this->assertInstanceOf(Response::class, $response);
+        $this->assertSame('alerts', $response->json('topic'));
+        $this->assertSame('Raw request', $response->json('title'));
+        $this->assertNotNull($response->json('id'));
+
+        $this->fake->assertSent(function (Message $sent): bool {
+            return $sent->getData()['topic'] === 'alerts';
+        });
     }
 
     /**

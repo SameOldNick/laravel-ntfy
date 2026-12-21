@@ -2,7 +2,9 @@
 
 namespace SameOldNick\Ntfy\Services;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Ntfy\Message;
 use PHPUnit\Framework\Assert as PHPUnit;
 use SameOldNick\Ntfy\DTOs\FakeMessageResponse;
@@ -58,6 +60,18 @@ class NtfyFake extends Ntfy
                 'filename' => $message->filename,
             ] : null,
         ]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function sendRequest(Message|MessageWithAttachment $message, ServerInfo $serverInfo): Response
+    {
+        $response = $this->send($message, $serverInfo);
+
+        return new Response(Http::response($response->getResponseData(), 200, [
+            'Content-Type' => 'application/json',
+        ])->wait());
     }
 
     /**
