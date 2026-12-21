@@ -10,6 +10,43 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          tools: composer:v2
+
+      - uses: actions/checkout@v7
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: |
+          echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+      - name: Cache Composer dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --no-ansi --no-interaction --no-progress --prefer-dist --no-scripts
+
+      - name: Build Workbench
+        run: composer build
+
+      - name: Check formatting
+        run: php vendor/bin/pint --test --ansi
+
+      - name: Run static analysis
+        run: php vendor/bin/phpstan analyse --memory-limit=512M --ansi
+
   tests:
     name: tests (Laravel ${{ matrix.laravel }})
     runs-on: ubuntu-latest
