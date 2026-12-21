@@ -23,6 +23,7 @@ use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
 use SameOldNick\Ntfy\Exceptions\InvalidServerUrlException;
 use SameOldNick\Ntfy\Facades\Ntfy as NtfyFacade;
+use SameOldNick\Ntfy\Messages\NtfyMessage;
 use SameOldNick\Ntfy\Models\NtfyConfiguration;
 use SameOldNick\Ntfy\Services\Client;
 use SameOldNick\Ntfy\Services\MessageBuilder;
@@ -1113,6 +1114,53 @@ class NtfyChannelTest extends TestCase
         config(['ntfy.enabled' => true]);
 
         $this->assertTrue($this->channel->isEnabled(new class {}));
+    }
+
+    /**
+     * Test channel builds class-based NtfyMessage instances returned from toNtfy.
+     */
+    public function test_channel_builds_ntfy_message_instance(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response([
+                'id' => 'msg-class-message',
+                'topic' => 'alerts',
+                'title' => 'Class-based title',
+            ], 200, ['Content-Type' => 'application/json']),
+        ]);
+
+        $channel = new NtfyChannel(new Ntfy(enabled: true));
+
+        $notification = new class extends Notification implements NtfyNotification
+        {
+            public function toNtfy(object $notifiable): NtfyMessage
+            {
+                return new class extends NtfyMessage
+                {
+                    public function build(): Message
+                    {
+                        return MessageBuilder::make()
+                            ->title('Class-based title')
+                            ->body('Class-based body')
+                            ->build();
+                    }
+                };
+            }
+        };
+
+        $response = $channel->send($this->routedNotifiable(topic: 'alerts'), $notification);
+
+        $this->assertInstanceOf(MessageResponse::class, $response);
+        $this->assertSame('msg-class-message', $response->id());
+        $this->assertSame('alerts', $response->topic());
+
+        Http::assertSent(function (Request $request): bool {
+            $data = $request->data();
+
+            return $data['topic'] === 'alerts'
+                && $data['title'] === 'Class-based title'
+                && $data['message'] === 'Class-based body';
+        });
     }
 
     /**

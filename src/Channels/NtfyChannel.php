@@ -14,6 +14,7 @@ use SameOldNick\Ntfy\DTOs\MessageResponse;
 use SameOldNick\Ntfy\DTOs\MessageWithAttachment;
 use SameOldNick\Ntfy\DTOs\ServerInfo;
 use SameOldNick\Ntfy\Exceptions\InvalidServerUrlException;
+use SameOldNick\Ntfy\Messages\NtfyMessage;
 use SameOldNick\Ntfy\Services\Ntfy;
 
 class NtfyChannel
@@ -118,17 +119,23 @@ class NtfyChannel
 
     /**
      * Get the ntfy message for the given notifiable.
-     *
-     * @return Message|MessageWithAttachment|null
      */
-    protected function toMessage(object $notifiable, Notification $notification)
+    protected function toMessage(object $notifiable, Notification $notification): Message|MessageWithAttachment|null
     {
         // Checks if the notification implements the NtfyNotification contract or has a toNtfy method
         // The latter is for consistency with other notification channels in Laravel
-        if ($notification instanceof NtfyNotification || method_exists($notification, 'toNtfy')) {
-            return $notification->toNtfy($notifiable);
+        if (! ($notification instanceof NtfyNotification || method_exists($notification, 'toNtfy'))) {
+            return null;
         }
 
-        return null;
+        $message = $notification->toNtfy($notifiable);
+
+        if ($message instanceof NtfyMessage) {
+            $message = $message->build();
+        }
+
+        return $message instanceof Message || $message instanceof MessageWithAttachment ? $message : null;
+    }
+
     }
 }

@@ -244,6 +244,48 @@ class MyNotification extends Notification
 
 > **Note:** The topic set on the destination (`routeNotificationForNtfy` / `NtfyConfiguration`) always takes precedence over any topic set on the message.
 
+#### Class-based messages
+
+Like Laravel's mail channel supports returning a `Mailable`, `toNtfy()` may return a `SameOldNick\Ntfy\Messages\NtfyMessage` instance. Extend `NtfyMessage` and implement `build()` to define a reusable message class:
+
+```php
+<?php
+
+namespace App\Notifications\Messages;
+
+use Ntfy\Message;
+use SameOldNick\Ntfy\Messages\NtfyMessage;
+use SameOldNick\Ntfy\Services\MessageBuilder;
+
+class ServerDownMessage extends NtfyMessage
+{
+    public function __construct(public string $host)
+    {
+        //
+    }
+
+    public function build(): Message
+    {
+        return MessageBuilder::make()
+            ->title("{$this->host} is down")
+            ->body('The server is not responding.')
+            ->priority(5)
+            ->build();
+    }
+}
+```
+
+Then return the message class from the notification:
+
+```php
+public function toNtfy(object $notifiable): NtfyMessage
+{
+    return new ServerDownMessage('web-01');
+}
+```
+
+`build()` may return either a `Message` or a `MessageWithAttachment`, so class-based messages support attachments too.
+
 ### 3. Send it
 
 ```php
@@ -407,7 +449,7 @@ $message = MessageBuilder::make()
 
 Call `removeAttachment()` to detach a previously attached file, content, or URL before calling `build()`.
 
-Attachments work in notifications too — return the result of `build()` from `toNtfy()`. When you do, type `toNtfy()` to return `Message|MessageWithAttachment`.
+Attachments work in notifications too — return the result of `build()` from `toNtfy()` (or from an `NtfyMessage` class). When you do, type `toNtfy()` to return `Message|MessageWithAttachment|NtfyMessage`.
 
 ## Testing
 
