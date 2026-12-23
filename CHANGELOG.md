@@ -5,6 +5,20 @@ All notable changes are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.0] - 2026-12-23
+
+### Added
+
+- RFC 2047 header encoding for attachment publishes. Header values (`X-Title`, `X-Message`, `X-Tags`, `X-Actions`, `X-Filename`, etc.) containing non-ASCII characters (e.g. emojis), control characters (e.g. newlines), or a literal `=?` sequence are now sent as `=?UTF-8?B?...?=` encoded-words, so emoji and multi-line titles can be delivered alongside attachments. Plain printable ASCII values are sent unchanged. Values longer than 45 raw bytes are split into multiple adjacent encoded-words on UTF-8 character boundaries to stay within RFC 2047's 75-character limit.
+- `ntfy.http.encode_headers` config option (`NTFY_HTTP_ENCODE_HEADERS`, default `true`) to disable header encoding. Only disable it for ntfy servers that do not decode MIME-encoded headers; values containing newlines cannot be sent unencoded in HTTP headers.
+- Unit tests covering header encoding, encoded-word splitting, literal `=?` values, and disabling encoding via the option.
+- Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`) that are loaded automatically when consumers run `php artisan boost:install`.
+- Repository contributor instructions in `.github/copilot-instructions.md`.
+
+### Changed
+
+- `Client::sendMessageWithAttachment()` now passes the `X-Filename` header through the same header encoder as the other message headers.
+
 ## [v3.0.0] - 2026-12-21
 
 ### Added
