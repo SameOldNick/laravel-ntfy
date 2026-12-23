@@ -112,6 +112,13 @@ return [
             'delay' => env('NTFY_HTTP_RETRY_DELAY', 100), // in milliseconds
         ],
 
+        /**
+         * Whether to encode header values in base64 (RFC 2047).
+         * This is necessary for values containing non-ASCII or control characters (like emojis and newlines).
+         * Disable only for ntfy servers that do not decode MIME-encoded headers.
+         */
+        'encode_headers' => env('NTFY_HTTP_ENCODE_HEADERS', true),
+
         'options' => [
             // Additional Guzzle options can be added here.
         ],

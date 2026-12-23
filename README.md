@@ -74,6 +74,7 @@ The published `config/ntfy.php` file exposes the following environment variables
 | `NTFY_HTTP_RETRY_ENABLED`      | `true`             | Whether transient failures (connection errors, `429`, and `5xx`) are retried.                                         |
 | `NTFY_HTTP_RETRY_MAX_ATTEMPTS` | `3`                | Maximum number of attempts.                                                                                           |
 | `NTFY_HTTP_RETRY_DELAY`        | `100`              | Delay between retries in milliseconds.                                                                                |
+| `NTFY_HTTP_ENCODE_HEADERS`     | `true`             | Whether to RFC 2047 base64-encode header values that contain non-ASCII or control characters.                         |
 
 > **Note:** `ntfy.enabled` only controls the notification channel. When it is `false`, notifications routed through `via('ntfy')` are skipped (with a log entry), but you can still send messages directly through the `Ntfy` service/facade.
 >

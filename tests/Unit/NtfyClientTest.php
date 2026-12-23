@@ -294,6 +294,34 @@ class NtfyClientTest extends TestCase
     }
 
     /**
+     * Test client skips header encoding when disabled via options.
+     */
+    public function test_client_can_disable_header_encoding(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response(['id' => 'msg-unencoded'], 200),
+        ]);
+
+        $client = new Client(new Server('https://ntfy.sh/'), options: ['encode_headers' => false]);
+
+        $title = 'Build 🚀';
+        $filename = 'rapport-été.txt';
+
+        $message = MessageBuilder::make()
+            ->topic('test-topic')
+            ->title($title)
+            ->attachContent('Sample content', $filename)
+            ->build();
+
+        $client->send($message);
+
+        $request = Http::recorded()->first()[0];
+
+        $this->assertSame($title, $request->header('X-Title')[0]);
+        $this->assertSame($filename, $request->header('X-Filename')[0]);
+    }
+
+    /**
      * Test client splits long header values into multiple encoded-words.
      */
     public function test_client_splits_long_header_values_into_encoded_words(): void

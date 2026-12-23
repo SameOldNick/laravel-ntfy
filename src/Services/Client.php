@@ -149,6 +149,10 @@ class Client
      */
     protected function encodeHeaderValueAsBase64(string $value): string
     {
+        if (isset($this->options['encode_headers']) && $this->options['encode_headers'] === false) {
+            return $value;
+        }
+
         if (preg_match('/[^\x20-\x7E]|=\?/', $value) !== 1) {
             return $value;
         }
