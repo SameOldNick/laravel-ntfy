@@ -264,6 +264,112 @@ class NtfyClientTest extends TestCase
     }
 
     /**
+     * Test client encodes non-ASCII and control characters in header values as RFC 2047 encoded-words.
+     */
+    public function test_client_encodes_non_ascii_header_values(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response(['id' => 'msg-encoded'], 200),
+        ]);
+
+        $client = new Client(new Server('https://ntfy.sh/'));
+
+        $title = "Build 🚀\nfailed";
+        $filename = 'rapport-été.txt';
+
+        $message = MessageBuilder::make()
+            ->topic('test-topic')
+            ->title($title)
+            ->attachContent('Sample content', $filename)
+            ->build();
+
+        $client->send($message);
+
+        $request = Http::recorded()->first()[0];
+
+        $this->assertNotSame($title, $request->header('X-Title')[0]);
+        $this->assertSame($title, $this->decodeEncodedWords($request->header('X-Title')[0]));
+        $this->assertNotSame($filename, $request->header('X-Filename')[0]);
+        $this->assertSame($filename, $this->decodeEncodedWords($request->header('X-Filename')[0]));
+    }
+
+    /**
+     * Test client splits long header values into multiple encoded-words.
+     */
+    public function test_client_splits_long_header_values_into_encoded_words(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response(['id' => 'msg-split'], 200),
+        ]);
+
+        $client = new Client(new Server('https://ntfy.sh/'));
+
+        $title = str_repeat('é', 60);
+
+        $message = MessageBuilder::make()
+            ->topic('test-topic')
+            ->title($title)
+            ->attachContent('Sample content')
+            ->build();
+
+        $client->send($message);
+
+        $header = Http::recorded()->first()[0]->header('X-Title')[0];
+
+        $this->assertSame(3, count(explode(' ', $header)));
+        $this->assertSame($title, $this->decodeEncodedWords($header));
+    }
+
+    /**
+     * Test client encodes ASCII values that would otherwise be decoded as RFC 2047 encoded-words.
+     */
+    public function test_client_encodes_values_that_look_like_encoded_words(): void
+    {
+        Http::fake([
+            'https://ntfy.sh/*' => Http::response(['id' => 'msg-literal'], 200),
+        ]);
+
+        $client = new Client(new Server('https://ntfy.sh/'));
+
+        $title = '=?UTF-8?B?SGk=?=';
+
+        $message = MessageBuilder::make()
+            ->topic('test-topic')
+            ->title($title)
+            ->attachContent('Sample content')
+            ->build();
+
+        $client->send($message);
+
+        $header = Http::recorded()->first()[0]->header('X-Title')[0];
+
+        $this->assertNotSame($title, $header);
+        $this->assertSame($title, $this->decodeEncodedWords($header));
+    }
+
+    /**
+     * Decode an RFC 2047 header value made of one or more base64 encoded-words.
+     */
+    private function decodeEncodedWords(string $value): string
+    {
+        $decoded = '';
+
+        foreach (explode(' ', $value) as $word) {
+            $this->assertLessThanOrEqual(75, strlen($word));
+            $this->assertStringStartsWith('=?UTF-8?B?', $word);
+            $this->assertStringEndsWith('?=', $word);
+
+            $chunk = base64_decode(substr($word, 10, -2), true);
+
+            $this->assertIsString($chunk);
+
+            $decoded .= $chunk;
+        }
+
+        return $decoded;
+    }
+
+    /**
      * Test client throws InvalidArgumentException when attachment has no content or path.
      */
     public function test_client_throws_invalid_argument_when_attachment_has_no_content_or_path(): void

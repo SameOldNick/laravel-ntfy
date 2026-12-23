@@ -70,7 +70,7 @@ class Client
         $headers = $this->messageDataToHeaders($data);
 
         if ($filename = $this->getAttachmentFilename($message)) {
-            $headers['X-Filename'] = $filename;
+            $headers['X-Filename'] = $this->encodeHeaderValueAsBase64($filename);
         }
 
         $client = $this->createHttpClient()
@@ -120,27 +120,59 @@ class Client
 
         foreach ($mappings as $key => $header) {
             if (isset($data[$key]) && $data[$key] !== '') {
-                $headers[$header] = (string) $data[$key];
+                $headers[$header] = $this->encodeHeaderValueAsBase64((string) $data[$key]);
             }
         }
 
         if (isset($data['tags']) && is_array($data['tags']) && count($data['tags']) > 0) {
-            $headers['X-Tags'] = implode(',', $data['tags']);
+            $headers['X-Tags'] = $this->encodeHeaderValueAsBase64(implode(',', $data['tags']));
         }
 
         if (isset($data['markdown']) && $data['markdown'] === true) {
-            $headers['X-Markdown'] = 'yes';
+            $headers['X-Markdown'] = $this->encodeHeaderValueAsBase64('yes');
         }
 
         if (isset($data['actions']) && is_array($data['actions']) && count($data['actions']) > 0) {
             $encoded = json_encode($data['actions']);
 
             if ($encoded !== false) {
-                $headers['X-Actions'] = $encoded;
+                $headers['X-Actions'] = $this->encodeHeaderValueAsBase64($encoded);
             }
         }
 
         return $headers;
+    }
+
+    /**
+     * Encode a header value as RFC 2047 encoded-word(s) when it cannot be sent as-is.
+     * This is necessary for non-ASCII characters (like emojis), newlines and other control characters.
+     */
+    protected function encodeHeaderValueAsBase64(string $value): string
+    {
+        if (preg_match('/[^\x20-\x7E]|=\?/', $value) !== 1) {
+            return $value;
+        }
+
+        // RFC 2047 limits each encoded-word to 75 characters, so at most 45 raw bytes
+        // can be encoded per word; longer values are split on character boundaries.
+        $chunks = [];
+        $current = '';
+
+        foreach (mb_str_split($value, 1, 'UTF-8') as $char) {
+            if (strlen($current) + strlen($char) > 45) {
+                $chunks[] = $current;
+                $current = '';
+            }
+
+            $current .= $char;
+        }
+
+        $chunks[] = $current;
+
+        return implode(' ', array_map(
+            fn (string $chunk): string => '=?UTF-8?B?'.base64_encode($chunk).'?=',
+            $chunks,
+        ));
     }
 
     /**
